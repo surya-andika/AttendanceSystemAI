@@ -1,3 +1,35 @@
 __pycache__/
+*.py[cod]
+
 *.db
+instance/
+
 dataset_wajah/
+
+benchmark_logs/
+
+.env
+
+venv/
+.venv/
+env/
+
+.pytest_cache/
+.mypy_cache/
+
+.coverage
+htmlcov/
+
+.vscode/
+.idea/
+
+.DS_Store
+Thumbs.db
+
+*.log
+
+# Internal working notes from the development/audit process — not part of
+# the shipped project, never tracked or staged. Covers every
+# VISION_AI_*_REPORT.md / _PLAN.md / _FOLLOWUP.md variant produced across
+# this project's audit history; README.md is unaffected (doesn't match).
+VISION_AI_*.md

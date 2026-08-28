@@ -73,6 +73,13 @@
         .btn-outline-custom { background-color: white; color: var(--text-main); border: 1px solid var(--border-color); border-radius: 0.75rem; font-weight: 600; padding: 0.6rem 1.2rem; transition: 0.2s;}
         .btn-danger-custom { background-color: #fee2e2; color: #dc2626; border-radius: 0.75rem; font-weight: 600; padding: 0.6rem 1.2rem; transition: 0.2s; border: none;}
         .modal-content { border-radius: 1.5rem; border: none; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25); }
+
+        /* Guided enrollment: stays readable down to ~360px-wide viewports —
+           the phase row wraps its count under the label/dots instead of
+           overflowing, and dots/actions never shrink below a tappable size. */
+        .enroll-phase-list [data-phase-row] { flex-wrap: wrap; row-gap: 0.25rem; }
+        .enroll-dots i { font-size: 0.7rem; }
+        #enrollStepActive .btn, #enrollStepResult .btn { min-height: 44px; }
     </style>
 </head>
 <body>
@@ -119,9 +126,9 @@
                 </div>
             </div>
             <div class="col-md-3">
-                <div class="panel-card text-center p-3">
-                    <div class="text-muted small fw-bold">Rata-rata Akurasi AI</div>
-                    <div class="fs-3 fw-bold text-success">{{ avg_acc }}</div>
+                <div class="panel-card text-center p-3" title="Skor kemiripan wajah rata-rata dari kecocokan yang diterima — bukan akurasi model yang terukur.">
+                    <div class="text-muted small fw-bold">Rata-rata Skor Kemiripan</div>
+                    <div class="fs-3 fw-bold text-success">{{ avg_match_score }}</div>
                 </div>
             </div>
             <div class="col-md-3">
@@ -240,16 +247,69 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body text-center">
-                    <input type="text" id="newUserName1" class="form-control form-control-lg mb-4 text-center fw-medium bg-light border-0 shadow-sm" placeholder="Ketik Nama Lengkap">
-                    <div class="position-relative d-inline-block w-100">
-                        <img id="camPreview1" class="img-fluid rounded-4 shadow-sm w-100 border" style="max-height: 260px; object-fit: cover;">
+
+                    <!-- Step 1: enter a name, not yet started -->
+                    <div id="enrollStepName">
+                        <input type="text" id="newUserName1" class="form-control form-control-lg mb-3 text-center fw-medium bg-light border-0 shadow-sm" placeholder="Ketik Nama Lengkap">
+                        <button class="btn btn-primary-custom w-100 py-3" onclick="startEnrollment()">Mulai Pendaftaran</button>
                     </div>
-                    <button class="btn btn-primary-custom w-100 py-3 mt-4" onclick="registerFace('newUserName1', this)">Rekam & Simpan Data</button>
+
+                    <!-- Step 2: guided live capture, driven by /enrollment_status polling -->
+                    <div id="enrollStepActive" class="d-none">
+                        <div class="position-relative d-inline-block w-100 mb-3">
+                            <img id="camPreview1" class="img-fluid rounded-4 shadow-sm w-100 border" style="max-height: 240px; object-fit: cover;">
+                        </div>
+                        <div class="fw-bold fs-6 mb-1" id="enrollInstruction">Lihat lurus ke kamera</div>
+                        <div class="text-muted small mb-3">Pertahankan posisi beberapa saat</div>
+
+                        <div class="text-start bg-light rounded-4 p-3 mb-3 enroll-phase-list">
+                            <div class="d-flex justify-content-between align-items-center py-1" data-phase-row="CENTER">
+                                <span class="fw-bold small">TENGAH</span>
+                                <span class="enroll-dots" data-dots></span>
+                                <span class="text-muted small" data-count>0/3</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center py-1" data-phase-row="LEFT">
+                                <span class="fw-bold small">KIRI</span>
+                                <span class="enroll-dots" data-dots></span>
+                                <span class="text-muted small" data-count>0/3</span>
+                            </div>
+                            <div class="d-flex justify-content-between align-items-center py-1" data-phase-row="RIGHT">
+                                <span class="fw-bold small">KANAN</span>
+                                <span class="enroll-dots" data-dots></span>
+                                <span class="text-muted small" data-count>0/3</span>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between small text-muted mb-1">
+                            <span>Total sampel</span>
+                            <span><span id="enrollOverallCount">0</span> / 9</span>
+                        </div>
+                        <div class="progress mb-3" style="height: 8px;">
+                            <div class="progress-bar bg-primary" id="enrollOverallBar" role="progressbar" style="width: 0%;"></div>
+                        </div>
+
+                        <div class="small text-muted mb-3" id="enrollFeedback" style="min-height: 1.2em;">&nbsp;</div>
+
+                        <button class="btn btn-outline-danger w-100" onclick="cancelEnrollment()">Batal</button>
+                    </div>
+
+                    <!-- Step 3: final result -->
+                    <div id="enrollStepResult" class="d-none">
+                        <div class="mb-2" id="enrollResultIcon" style="font-size: 2.5rem;"></div>
+                        <div class="fw-bold fs-5 mb-2" id="enrollResultTitle"></div>
+                        <div class="text-start bg-light rounded-4 p-3 mb-3 small" id="enrollResultPhases"></div>
+                        <div class="small text-muted mb-3" id="enrollResultDetail"></div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-outline-custom w-50" onclick="closeEnrollModal()">Tutup</button>
+                            <button class="btn btn-primary-custom w-50 d-none" id="enrollRetryBtn" onclick="retryEnrollment()">Ulangi</button>
+                        </div>
+                    </div>
+
                 </div>
             </div>
         </div>
     </div>
-    
+
     <div class="modal fade" id="manageModal" tabindex="-1">
         <div class="modal-dialog modal-dialog-centered modal-lg">
             <div class="modal-content">
@@ -260,10 +320,7 @@
                 <div class="modal-body bg-body">
                     <div class="bg-white p-3 rounded-4 mb-4 d-flex gap-3 shadow-sm border">
                         <input type="text" id="newUserName2" class="form-control bg-light border-0 fw-medium" placeholder="Nama entitas baru...">
-                        <button class="btn btn-primary-custom" onclick="registerFace('newUserName2', this)"><i class="bi bi-camera me-1"></i> Rekam Cepat</button>
-                    </div>
-                    <div class="d-none text-center mb-4" id="camContainer">
-                        <img id="camPreview2" class="img-fluid rounded-4 shadow-sm border" style="max-height: 200px; object-fit: cover; width: 100%;">
+                        <button class="btn btn-primary-custom" onclick="openRegisterFromManage()"><i class="bi bi-camera me-1"></i> Rekam Wajah</button>
                     </div>
                     <div class="bg-white rounded-4 shadow-sm border overflow-hidden">
                         <table class="table table-hover align-middle mb-0">
@@ -341,31 +398,231 @@
             });
         }
 
-        let modalStreamInterval1, modalStreamInterval2;
-        const regModal = document.getElementById('registerModal');
-        const cam1 = document.getElementById('camPreview1');
-        regModal.addEventListener('show.bs.modal', () => modalStreamInterval1 = setInterval(() => cam1.src = "/current_frame?" + new Date().getTime(), 250));
-        regModal.addEventListener('hide.bs.modal', () => { clearInterval(modalStreamInterval1); cam1.removeAttribute('src'); });
+        // ==========================================================
+        // GUIDED FACE ENROLLMENT (Register Face modal)
+        //
+        // /register_face only *starts* a session and returns immediately
+        // (camera_worker runs the actual multi-sample capture in the
+        // background — see enrollment.py). Everything visible here — the
+        // current pose instruction, per-phase progress, and the final
+        // outcome — comes from polling GET /enrollment_status, which
+        // exposes only phase labels, counts, and status text: never face
+        // embeddings, photos, or raw landmark data. Cancelling calls
+        // POST /cancel_enrollment, which discards the in-progress session
+        // without creating/updating any user.
+        // ==========================================================
+        const PHASE_INSTRUCTIONS = {
+            CENTER: 'Lihat lurus ke kamera',
+            LEFT: 'Toleh sedikit ke kiri',
+            RIGHT: 'Toleh sedikit ke kanan',
+        };
+        // face_not_found / multiple_faces / quality_rejected / encoding_failed
+        // map to a calm fixed message; wrong_pose repeats the current pose
+        // instruction instead (handled separately below); throttled is
+        // intentionally never shown as an error (see brief section 5).
+        const STATUS_MESSAGES = {
+            face_not_found: 'Wajah belum terdeteksi',
+            multiple_faces: 'Pastikan hanya satu wajah di kamera',
+            quality_rejected: 'Posisikan wajah lebih jelas di kamera',
+            encoding_failed: 'Pertahankan posisi wajah dan coba lagi',
+        };
 
-        const manModal = document.getElementById('manageModal');
-        const cam2 = document.getElementById('camPreview2');
-        manModal.addEventListener('show.bs.modal', () => { document.getElementById('camContainer').classList.remove('d-none'); modalStreamInterval2 = setInterval(() => cam2.src = "/current_frame?" + new Date().getTime(), 250); });
-        manModal.addEventListener('hide.bs.modal', () => { clearInterval(modalStreamInterval2); cam2.removeAttribute('src'); document.getElementById('camContainer').classList.add('d-none'); });
+        const registerModalEl = document.getElementById('registerModal');
+        const enrollCam = document.getElementById('camPreview1');
+        let enrollPreviewTimer = null;
+        let enrollPollTimer = null;
+        let enrollFeedbackDebounce = null;
+        let enrollLastOutcomeOk = false;
 
-        function registerFace(inputId, btnElement) {
-            const nameInput = document.getElementById(inputId).value.trim();
-            if (!nameInput) { alert("Nama kosong!"); return; }
-            clearInterval(modalStreamInterval1); clearInterval(modalStreamInterval2);
-            
-            const originalText = btnElement.innerHTML;
-            btnElement.innerHTML = 'Memproses...'; btnElement.disabled = true;
-            
-            const fd = new FormData(); fd.append('name', nameInput);
+        function showEnrollStep(stepId) {
+            ['enrollStepName', 'enrollStepActive', 'enrollStepResult'].forEach(id => {
+                document.getElementById(id).classList.toggle('d-none', id !== stepId);
+            });
+        }
+
+        registerModalEl.addEventListener('show.bs.modal', () => {
+            showEnrollStep('enrollStepName');
+        });
+        registerModalEl.addEventListener('hide.bs.modal', () => {
+            stopEnrollPreview();
+            stopEnrollPolling();
+            document.getElementById('newUserName1').value = '';
+        });
+
+        function startEnrollPreview() {
+            stopEnrollPreview();
+            enrollCam.src = "/current_frame?" + Date.now();
+            enrollPreviewTimer = setInterval(() => enrollCam.src = "/current_frame?" + Date.now(), 250);
+        }
+        function stopEnrollPreview() {
+            if (enrollPreviewTimer) clearInterval(enrollPreviewTimer);
+            enrollPreviewTimer = null;
+            enrollCam.removeAttribute('src');
+        }
+
+        function startEnrollment() {
+            const name = document.getElementById('newUserName1').value.trim();
+            if (!name) { alert("Nama kosong!"); return; }
+
+            const fd = new FormData(); fd.append('name', name);
             fetch('/register_face', { method: 'POST', body: fd }).then(res => res.json())
             .then(data => {
-                if(data.status === 'success') location.reload();
-                else { alert(data.message); btnElement.innerHTML = originalText; btnElement.disabled = false; }
+                if (data.status !== 'started') { alert(data.message || 'Gagal memulai pendaftaran.'); return; }
+                showEnrollStep('enrollStepActive');
+                resetEnrollActiveUI();
+                startEnrollPreview();
+                startEnrollPolling();
             });
+        }
+
+        function resetEnrollActiveUI() {
+            document.getElementById('enrollInstruction').textContent = PHASE_INSTRUCTIONS.CENTER;
+            document.getElementById('enrollFeedback').innerHTML = '&nbsp;';
+            ['CENTER', 'LEFT', 'RIGHT'].forEach(p => updatePhaseRow(p, 0, 3, p === 'CENTER'));
+            document.getElementById('enrollOverallCount').textContent = '0';
+            document.getElementById('enrollOverallBar').style.width = '0%';
+            clearTimeout(enrollFeedbackTimer);
+            enrollFeedbackPendingText = null;
+        }
+
+        function startEnrollPolling() {
+            stopEnrollPolling();
+            enrollPollTimer = setInterval(pollEnrollmentStatus, 300);
+            pollEnrollmentStatus();
+        }
+        function stopEnrollPolling() {
+            if (enrollPollTimer) clearInterval(enrollPollTimer);
+            enrollPollTimer = null;
+        }
+
+        function pollEnrollmentStatus() {
+            fetch('/enrollment_status').then(res => res.json()).then(renderEnrollmentStatus);
+        }
+
+        function renderEnrollmentStatus(s) {
+            if (s.active) {
+                document.getElementById('enrollInstruction').textContent = PHASE_INSTRUCTIONS[s.current_phase] || '';
+                updatePhaseRow('CENTER', s.center_count, s.target_per_phase, s.current_phase === 'CENTER');
+                updatePhaseRow('LEFT', s.left_count, s.target_per_phase, s.current_phase === 'LEFT');
+                updatePhaseRow('RIGHT', s.right_count, s.target_per_phase, s.current_phase === 'RIGHT');
+
+                const target = s.samples_target || 9;
+                const pct = Math.min(100, Math.round((s.samples_collected / target) * 100));
+                document.getElementById('enrollOverallCount').textContent = s.samples_collected;
+                document.getElementById('enrollOverallBar').style.width = pct + '%';
+                setEnrollFeedback(s.last_rejection_reason, s.current_phase);
+                return;
+            }
+
+            // Session just finished (success or failure) -- stop polling/preview and show the result.
+            if (s.status === 'success' || (s.status === 'error' && s.outcome)) {
+                stopEnrollPolling();
+                stopEnrollPreview();
+                renderEnrollmentResult(s);
+            }
+            // status === 'idle' with no outcome: nothing started yet, or already handled -- ignore.
+        }
+
+        // Debounced status feedback: rejection reasons can change every
+        // poll (~300ms) as the user moves, so a naive "show whatever the
+        // last poll said" would flicker. A candidate message must stay
+        // the same across the debounce window before it's actually shown;
+        // clearing back to blank happens a bit faster than showing a new
+        // message. "throttled" is deliberately never shown as an error.
+        let enrollFeedbackTimer = null;
+        let enrollFeedbackPendingText = null;
+
+        function setEnrollFeedback(reason, currentPhase) {
+            let text = '';
+            if (!reason || reason === 'throttled') {
+                text = '';
+            } else if (reason === 'wrong_pose') {
+                text = PHASE_INSTRUCTIONS[currentPhase] || '';
+            } else {
+                text = STATUS_MESSAGES[reason] || '';
+            }
+
+            if (text === enrollFeedbackPendingText) return;
+            enrollFeedbackPendingText = text;
+            clearTimeout(enrollFeedbackTimer);
+            enrollFeedbackTimer = setTimeout(() => {
+                document.getElementById('enrollFeedback').textContent = text || ' ';
+            }, text ? 350 : 150);
+        }
+
+        function updatePhaseRow(phaseKey, count, target, isCurrent) {
+            const row = document.querySelector(`[data-phase-row="${phaseKey}"]`);
+            if (!row) return;
+            row.classList.toggle('text-primary', !!isCurrent);
+            const dotsEl = row.querySelector('[data-dots]');
+            let dots = '';
+            for (let i = 0; i < target; i++) {
+                dots += `<i class="bi ${i < count ? 'bi-circle-fill' : 'bi-circle'} me-1"></i>`;
+            }
+            dotsEl.innerHTML = dots;
+            row.querySelector('[data-count]').textContent = `${count}/${target}`;
+        }
+
+        function renderEnrollmentResult(s) {
+            showEnrollStep('enrollStepResult');
+            const icon = document.getElementById('enrollResultIcon');
+            const title = document.getElementById('enrollResultTitle');
+            const phasesEl = document.getElementById('enrollResultPhases');
+            const detail = document.getElementById('enrollResultDetail');
+            const retryBtn = document.getElementById('enrollRetryBtn');
+
+            phasesEl.innerHTML = (s.phase_summary || '').split('\n').filter(Boolean)
+                .map(line => `<div>${line}</div>`).join('');
+
+            if (s.status === 'success' && s.outcome === 'completed') {
+                icon.innerHTML = '<i class="bi bi-check-circle-fill text-success"></i>';
+                title.textContent = 'Registrasi wajah berhasil';
+                detail.textContent = `${s.samples_collected} sampel wajah berhasil direkam.`;
+                retryBtn.classList.add('d-none');
+                enrollLastOutcomeOk = true;
+            } else if (s.status === 'success' && s.outcome === 'timeout_partial') {
+                // Not the same as a perfect completion -- shown distinctly.
+                icon.innerHTML = '<i class="bi bi-check-circle text-warning"></i>';
+                title.textContent = 'Registrasi berhasil dengan sampel terbatas';
+                detail.textContent = `${s.samples_collected} dari ${s.samples_target} sampel berhasil direkam.`;
+                retryBtn.classList.add('d-none');
+                enrollLastOutcomeOk = true;
+            } else if (s.outcome === 'CANCELLED') {
+                icon.innerHTML = '<i class="bi bi-slash-circle text-muted"></i>';
+                title.textContent = 'Pendaftaran dibatalkan';
+                detail.textContent = 'Tidak ada data wajah yang disimpan.';
+                retryBtn.classList.remove('d-none');
+                enrollLastOutcomeOk = false;
+            } else {
+                icon.innerHTML = '<i class="bi bi-x-circle-fill text-danger"></i>';
+                title.textContent = 'Registrasi belum lengkap';
+                detail.textContent = 'Silakan ulangi dan ikuti instruksi posisi wajah.';
+                retryBtn.classList.remove('d-none');
+                enrollLastOutcomeOk = false;
+            }
+        }
+
+        function closeEnrollModal() {
+            const modal = bootstrap.Modal.getInstance(registerModalEl);
+            if (modal) modal.hide();
+            if (enrollLastOutcomeOk) location.reload();
+        }
+
+        function retryEnrollment() {
+            showEnrollStep('enrollStepName');
+        }
+
+        function cancelEnrollment() {
+            stopEnrollPolling();
+            stopEnrollPreview();
+            fetch('/cancel_enrollment', { method: 'POST' }).then(() => showEnrollStep('enrollStepName'));
+        }
+
+        function openRegisterFromManage() {
+            const quickName = document.getElementById('newUserName2').value.trim();
+            bootstrap.Modal.getInstance(document.getElementById('manageModal'))?.hide();
+            document.getElementById('newUserName1').value = quickName;
+            new bootstrap.Modal(registerModalEl).show();
         }
 
         function deleteFace(name) {
