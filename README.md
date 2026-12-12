@@ -17,7 +17,7 @@ Information Technology, Universitas Andalas (2026).
 
 ## Demo
 
-🎥 Video walkthrough: [youtu.be/XK_2x4oag0o](https://youtu.be/XK_2x4oag0o)
+Video walkthrough: [youtu.be/XK_2x4oag0o](https://youtu.be/XK_2x4oag0o)
 
 Screenshots/GIFs are not yet included in this repository.
 
